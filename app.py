@@ -1,11 +1,16 @@
 import pickle
 import streamlit as st
-import numpy as np
 import matplotlib.pyplot as plt
 
-from train_local_pure import extract_features, sigmoid
+from src.train_local_pure import (
+    MODEL_OUT,
+    apply_tfidf,
+    extract_meta_features,
+    extract_text_features,
+    predict_proba_dual,
+)
 
-MODEL_PATH = "models/pure_python_model.pkl"
+MODEL_PATH = MODEL_OUT
 
 st.set_page_config(
     page_title="Fake Review Detector | Combined 61k NLP",
@@ -161,16 +166,30 @@ def compute_text_stats(text: str):
         'exclamations': excl_count
     }
 
-def explain_features(feats: dict, weights: dict, top_k=6):
+def explain_active_head(bundle: dict, text: str, category: str, verified: str, rating: str, top_k: int = 6):
+    if verified in ("Y", "N"):
+        head = bundle["meta_head"]
+        tf, extra = extract_meta_features(text, category, verified, rating)
+        active_name = "Metadata + Text Head (Amazon-tuned)"
+    else:
+        head = bundle["text_head"]
+        tf, extra = extract_text_features(text, category)
+        active_name = "Text + Char N-Gram Head (Kaggle-tuned)"
+
+    feats = apply_tfidf(tf, extra, head["idf"])
+    w_lr = head["lr"]["weights"]
+    w_pa = head["pa"]["weights"]
+
     contribs = []
     for k, v in feats.items():
-        if k.startswith(("w:", "b:")):
-            score = weights.get(k, 0.0) * v
+        if k.startswith(("w:", "b:", "t:")):
+            score = (0.65 * w_lr.get(k, 0.0) + 0.35 * w_pa.get(k, 0.0)) * v
             label = k[2:].replace("_", " ")
             contribs.append((label, score))
+
     genuine = sorted([c for c in contribs if c[1] < 0], key=lambda x: x[1])[:top_k]
     fake = sorted([c for c in contribs if c[1] > 0], key=lambda x: -x[1])[:top_k]
-    return genuine, fake
+    return genuine, fake, active_name
 
 # ================= HERO HEADER =================
 st.markdown("""
@@ -180,16 +199,16 @@ st.markdown("""
             <div class="hero-title">
                 An NLP Driven Machine Learning Approach for Detecting Fake Product Reviews in E-Commerce
             </div>
-            <p class="hero-subtitle">Combined Kaggle + Amazon Pure-Python L2 Logistic Model (Text + Metadata)</p>
+            <p class="hero-subtitle">Dual-Head Pure-Python TF-IDF Ensemble (AdaGrad Logistic + PA-SVM)</p>
         </div>
         <div style="display: flex; gap: 14px;">
             <div style="text-align: right; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 14px;">
                 <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Overall Acc</div>
-                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">88.75%</div>
+                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">91.11%</div>
             </div>
             <div style="text-align: right; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 14px;">
                 <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Kaggle / Amazon</div>
-                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">94% / 79%</div>
+                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">96% / 82%</div>
             </div>
             <div style="text-align: right;">
                 <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Corpus Size</div>
@@ -280,16 +299,22 @@ if analyze_btn:
     if not user_input.strip():
         st.warning("⚠️ Please enter review text before submitting.")
     elif not artifacts_ready:
-        st.error("Model artifact missing. Run `python train_local_pure.py` first.")
+        st.error("Model artifact missing. Run `python run.py` first.")
     else:
-        feats = extract_features(user_input, selected_category, selected_vp, selected_rating)
-        z = model["bias"] + sum(model["weights"].get(k, 0.0) * v for k, v in feats.items())
-        prob_fake = sigmoid(z) * 100
+        prob_fake = predict_proba_dual(
+            model,
+            text=user_input,
+            category=selected_category,
+            verified=selected_vp,
+            rating=selected_rating,
+        ) * 100.0
         prob_real = 100.0 - prob_fake
         is_fake = prob_fake >= 50.0
         conf = prob_fake if is_fake else prob_real
         stats = compute_text_stats(user_input)
-        genuine_tokens, fake_tokens = explain_features(feats, model["weights"])
+        genuine_tokens, fake_tokens, active_head = explain_active_head(
+            model, user_input, selected_category, selected_vp, selected_rating
+        )
 
         st.markdown("<br>", unsafe_allow_html=True)
         row1_left, row1_right = st.columns([1.1, 1.9], gap="medium")
@@ -326,6 +351,10 @@ if analyze_btn:
             <div style='margin-top: 6px; display: flex; justify-content: space-between;'>
                 <span style='color: #94a3b8;'>Verified / Rating:</span>
                 <span style='font-weight: 700; color: white;'>{vp_labels[selected_vp]} / {'N/A' if selected_rating == 'U' else selected_rating + '★'}</span>
+            </div>
+            <div style='margin-top: 6px; display: flex; justify-content: space-between;'>
+                <span style='color: #94a3b8;'>Active Head:</span>
+                <span style='font-weight: 600; color: #cbd5e1; font-size: 12px;'>{active_head}</span>
             </div>
             <div style='margin-top: 6px; display: flex; justify-content: space-between;'>
                 <span style='color: #94a3b8;'>Model Confidence:</span>
