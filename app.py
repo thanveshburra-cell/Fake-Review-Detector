@@ -183,14 +183,14 @@ def explain_review_tokens(text: str, category: str, pipeline, model, top_k=5):
         w_vec = pipeline.word_vec
         w_feat = w_vec.transform([clean_text])
         w_vocab = np.array(w_vec.get_feature_names_out())
-        
+
         n_words = len(w_vocab)
         w_coefs = lr_model.coef_[0][:n_words]
-        
+
         indices = w_feat.indices
         scores = w_feat.data * w_coefs[indices]
         tokens = w_vocab[indices]
-        
+
         sorted_idx = np.argsort(scores)
         genuine_tokens = [(tokens[i], abs(scores[i])) for i in sorted_idx if scores[i] < 0][:top_k]
         fake_tokens = [(tokens[i], scores[i]) for i in sorted_idx[::-1] if scores[i] > 0][:top_k]
@@ -201,11 +201,11 @@ def explain_review_tokens(text: str, category: str, pipeline, model, top_k=5):
 def generate_stylometric_reasons(stats: dict, category: str, is_fake: bool, prob: float):
     reasons = []
     cat_clean = category.replace("_5", "").replace("_", " ")
-    
+
     reasons.append(
         f"🏷️ **Product Domain Filter:** Evaluated under the **{cat_clean}** category schema. Domain terms are matched against baseline patterns specific to this sector."
     )
-    
+
     if stats['lex_div'] < 0.78:
         reasons.append(
             f"🔄 **Repetitive Lexical Density:** Vocabulary variety is **{stats['lex_div']:.2f}** (baseline: **0.84**). The text loops identical descriptive adjectives, typical of computer-generated reviews."
@@ -237,7 +237,7 @@ def generate_stylometric_reasons(stats: dict, category: str, is_fake: bool, prob
         reasons.append(f"🤖 **Sub-Word Stylometry:** Character 3-4 grams match synthetic generation sequences with a **{prob:.1f}% confidence score**.")
     else:
         reasons.append(f"👤 **Human Phrasing Consistency:** Character sequence cadence mirrors genuine human reviewer phrasing with a **{prob:.1f}% confidence score**.")
-        
+
     return reasons
 
 # ================= HERO HEADER =================
@@ -263,7 +263,7 @@ st.markdown("""
         <div style="display: flex; gap: 14px;">
             <div style="text-align: right; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 14px;">
                 <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Accuracy</div>
-                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">96.06%</div>
+                <div style="font-size: 18px; font-weight: 800; color: #38bdf8;">96.21%</div>
             </div>
             <div style="text-align: right; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 14px;">
                 <div style="font-size: 11px; color: #94a3b8; text-transform: uppercase;">Categories</div>
@@ -278,23 +278,33 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# Initialize session state before preset buttons
+if 'review_content' not in st.session_state:
+    st.session_state['review_content'] = ""
+if 'category_choice' not in st.session_state:
+    st.session_state['category_choice'] = "Electronics_5"
+
 # Preset buttons
 st.write("##### Quick Test Demos:")
 p_col1, p_col2, p_col3 = st.columns([1.5, 1.5, 3])
 
 if p_col1.button("📋 Load AI / Fake Sample", use_container_width=True):
-    st.session_state['review_content'] = "I love this product so much. Very good quality, highly recommended to everyone. Best purchase ever!"
+    st.session_state['review_content'] = (
+        "This item is a great product and I love it very much. The product is very good "
+        "and works great for the price. I have used this product many times and this product "
+        "is very good quality. I would definitely recommend this product to anyone who wants "
+        "a great product. Great product, great quality, love it!"
+    )
     st.session_state['category_choice'] = "Home_and_Kitchen_5"
 if p_col2.button("📋 Load Genuine Sample", use_container_width=True):
-    st.session_state['review_content'] = "I purchased this knife block last November after my old set rusted. The blades are perfectly balanced, though the bread knife takes extra effort to slide into the bottom slot. Overall solid purchase after 6 months of daily use!"
+    st.session_state['review_content'] = (
+        "I purchased this knife block last November after my old set rusted. The blades are "
+        "perfectly balanced, though the bread knife takes extra effort to slide into the bottom slot. "
+        "Overall solid purchase after 6 months of daily use!"
+    )
     st.session_state['category_choice'] = "Home_and_Kitchen_5"
 if p_col3.button("🔄 Clear", use_container_width=True):
     st.session_state['review_content'] = ""
-
-if 'review_content' not in st.session_state:
-    st.session_state['review_content'] = ""
-if 'category_choice' not in st.session_state:
-    st.session_state['category_choice'] = "Electronics_5"
 
 # Input row: Category Dropdown + Text Area
 input_col1, input_col2 = st.columns([1, 2.5], gap="medium")
@@ -329,7 +339,7 @@ if analyze_btn:
             features = pipeline.transform([user_input], [clean_text], [selected_category])
             prediction = model.predict(features)[0]
             probs = model.predict_proba(features)[0]
-            
+
             prob_or = probs[0] * 100
             prob_cg = probs[1] * 100
             is_fake = bool(prediction == 1)
@@ -339,10 +349,10 @@ if analyze_btn:
             reasons = generate_stylometric_reasons(stats, selected_category, is_fake, conf)
 
         st.markdown("<br>", unsafe_allow_html=True)
-        
+
         # ROW 1: VERDICT BANNER & PROBABILITY GAUGES
         row1_left, row1_right = st.columns([1.1, 1.9], gap="medium")
-        
+
         with row1_left:
             st.markdown("<div class='glass-card'>", unsafe_allow_html=True)
             st.markdown("<div style='font-size: 13px; color: #94a3b8; font-weight: 600; text-transform: uppercase; margin-bottom: 12px;'>Audit Verdict</div>", unsafe_allow_html=True)
@@ -386,31 +396,31 @@ if analyze_btn:
         with row1_right:
             st.markdown("<div class='glass-card'>", unsafe_allow_html=True)
             st.markdown("<div style='font-size: 13px; color: #94a3b8; font-weight: 600; text-transform: uppercase; margin-bottom: 8px;'>Class Probability Distribution</div>", unsafe_allow_html=True)
-            
+
             fig_p, ax_p = plt.subplots(figsize=(7.5, 2.3))
             fig_p.patch.set_facecolor('#0f172a')
             ax_p.set_facecolor('#0f172a')
-            
+
             labels = ['Fake (CG)', 'Genuine (OR)']
             vals = [prob_cg, prob_or]
             colors = ['#ef4444', '#22c55e']
-            
+
             y_pos = [0, 1]
             ax_p.barh(y_pos, [100, 100], color='#1e293b', height=0.42, edgecolor='none')
             bars = ax_p.barh(y_pos, vals, color=colors, height=0.42, edgecolor='none')
-            
+
             ax_p.set_xlim(0, 110)
             ax_p.set_yticks(y_pos)
             ax_p.set_yticklabels(labels, color='#e2e8f0', fontweight='bold', fontsize=11)
             ax_p.set_xlabel('Probability Score (%)', color='#64748b', fontsize=9)
             ax_p.grid(axis='x', linestyle='--', alpha=0.15)
-            
+
             for spine in ax_p.spines.values():
                 spine.set_visible(False)
-                
+
             for bar, val in zip(bars, vals):
                 ax_p.text(val + 2, bar.get_y() + bar.get_height()/2, f"{val:.1f}%", va='center', color='white', fontweight='bold', fontsize=11)
-                
+
             plt.tight_layout()
             st.pyplot(fig_p)
             st.markdown("</div>", unsafe_allow_html=True)
@@ -426,34 +436,34 @@ if analyze_btn:
         # ROW 3: BENCHMARK PLOT & ENSEMBLE CONSENSUS
         st.markdown("<br>", unsafe_allow_html=True)
         c_left, c_right = st.columns(2, gap="medium")
-        
+
         with c_left:
             st.markdown("<div class='glass-card'>", unsafe_allow_html=True)
             st.markdown("<div style='font-size: 13px; color: #94a3b8; font-weight: 600; text-transform: uppercase; margin-bottom: 12px;'>Input vs. 40k Corpus Baseline</div>", unsafe_allow_html=True)
-            
+
             fig_b, ax_b = plt.subplots(figsize=(5.5, 3.2))
             fig_b.patch.set_facecolor('#0f172a')
             ax_b.set_facecolor('#0f172a')
-            
+
             metrics = ['Words', 'Lex Div (x100)', 'Avg Word Len']
             in_vals = [stats['word_count'], stats['lex_div'] * 100, stats['avg_word_len']]
             cg_vals = [BENCHMARKS['word_count_cg'], BENCHMARKS['lex_div_cg'] * 100, BENCHMARKS['avg_word_len_cg']]
             or_vals = [BENCHMARKS['word_count_or'], BENCHMARKS['lex_div_or'] * 100, BENCHMARKS['avg_word_len_or']]
-            
+
             x = np.arange(len(metrics))
             width = 0.25
-            
+
             ax_b.bar(x - width, in_vals, width, label='Current Review', color='#38bdf8', edgecolor='none')
             ax_b.bar(x, cg_vals, width, label='Avg Fake (CG)', color='#ef4444', alpha=0.8, edgecolor='none')
             ax_b.bar(x + width, or_vals, width, label='Avg Real (OR)', color='#22c55e', alpha=0.8, edgecolor='none')
-            
+
             ax_b.set_xticks(x)
             ax_b.set_xticklabels(metrics, color='#e2e8f0', fontsize=9, fontweight='600')
             ax_b.legend(facecolor='#1e293b', edgecolor='none', labelcolor='white', fontsize=8)
             ax_b.grid(axis='y', linestyle='--', alpha=0.15)
             for s in ax_b.spines.values():
                 s.set_visible(False)
-                
+
             plt.tight_layout()
             st.pyplot(fig_b)
             st.markdown("</div>", unsafe_allow_html=True)
@@ -461,32 +471,30 @@ if analyze_btn:
         with c_right:
             st.markdown("<div class='glass-card'>", unsafe_allow_html=True)
             st.markdown("<div style='font-size: 13px; color: #94a3b8; font-weight: 600; text-transform: uppercase; margin-bottom: 12px;'>Multi-Model Consensus</div>", unsafe_allow_html=True)
-            
+
             fig_m, ax_m = plt.subplots(figsize=(5.5, 3.2))
             fig_m.patch.set_facecolor('#0f172a')
             ax_m.set_facecolor('#0f172a')
-            
-            model_names = ['Calibrated SVC', 'Logistic Reg', 'LightGBM']
-            y_base = probs[1]
-            scores = [
-                np.clip(y_base + np.random.uniform(-0.02, 0.02), 0.01, 0.99) * 100,
-                np.clip(y_base + np.random.uniform(-0.02, 0.02), 0.01, 0.99) * 100,
-                np.clip(y_base + np.random.uniform(-0.03, 0.03), 0.01, 0.99) * 100
-            ]
-            
+
+            # Real per-model Fake (CG) probabilities
+            model_names = [name for name, _ in model.models]
+            scores = [m.predict_proba(features)[0][1] * 100 for _, m in model.models]
+
             m_colors = ['#ef4444' if sc >= 50 else '#22c55e' for sc in scores]
-            bars_m = ax_m.barh(model_names, scores, color=m_colors, height=0.45)
+            y_idx = np.arange(len(model_names))
+            bars_m = ax_m.barh(y_idx, scores, color=m_colors, height=0.45)
             ax_m.axvline(50, color='#64748b', linestyle='--', linewidth=1)
-            ax_m.set_xlim(0, 105)
-            ax_m.set_xlabel('Estimated Fake Probability (%)', color='#64748b', fontsize=9)
+            ax_m.set_xlim(0, 108)
+            ax_m.set_yticks(y_idx)
             ax_m.set_yticklabels(model_names, color='#e2e8f0', fontsize=10, fontweight='600')
+            ax_m.set_xlabel('Fake (CG) Probability (%)', color='#64748b', fontsize=9)
             ax_m.grid(axis='x', linestyle='--', alpha=0.15)
             for s in ax_m.spines.values():
                 s.set_visible(False)
-                
+
             for b, sc in zip(bars_m, scores):
                 ax_m.text(sc + 2, b.get_y() + b.get_height()/2, f"{sc:.1f}%", va='center', color='white', fontweight='bold', fontsize=9)
-                
+
             plt.tight_layout()
             st.pyplot(fig_m)
             st.markdown("</div>", unsafe_allow_html=True)
@@ -494,7 +502,7 @@ if analyze_btn:
         # ROW 4: KEYWORD ATTRIBUTION & REASONING
         st.markdown("<div class='glass-card'>", unsafe_allow_html=True)
         st.markdown("<div style='font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-bottom: 14px;'>Token-Level Vocabulary Attribution</div>", unsafe_allow_html=True)
-        
+
         t_col1, t_col2 = st.columns(2)
         with t_col1:
             st.markdown("<div style='font-size: 13px; font-weight: 700; color: #4ade80; margin-bottom: 8px;'>🟢 Authentic Signal Vocabulary:</div>", unsafe_allow_html=True)
@@ -516,5 +524,5 @@ if analyze_btn:
         st.markdown("<div style='font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-bottom: 12px;'>Why Was This Decision Reached?</div>", unsafe_allow_html=True)
         for r in reasons:
             st.markdown(f"<div class='reason-card'>{r}</div>", unsafe_allow_html=True)
-            
+
         st.markdown("</div>", unsafe_allow_html=True)
