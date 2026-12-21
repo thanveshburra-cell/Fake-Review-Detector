@@ -296,6 +296,7 @@ if p_col1.button("📋 Load AI / Fake Sample", use_container_width=True):
         "a great product. Great product, great quality, love it!"
     )
     st.session_state['category_choice'] = "Home_and_Kitchen_5"
+    st.rerun()
 if p_col2.button("📋 Load Genuine Sample", use_container_width=True):
     st.session_state['review_content'] = (
         "I purchased this knife block last November after my old set rusted. The blades are "
@@ -303,8 +304,10 @@ if p_col2.button("📋 Load Genuine Sample", use_container_width=True):
         "Overall solid purchase after 6 months of daily use!"
     )
     st.session_state['category_choice'] = "Home_and_Kitchen_5"
+    st.rerun()
 if p_col3.button("🔄 Clear", use_container_width=True):
     st.session_state['review_content'] = ""
+    st.rerun()
 
 # Input row: Category Dropdown + Text Area
 input_col1, input_col2 = st.columns([1, 2.5], gap="medium")
@@ -336,6 +339,10 @@ if analyze_btn:
     else:
         with st.spinner("Extracting category and stylometric features for ensemble inference..."):
             clean_text = normalize_text(user_input)
+            if not clean_text:
+                st.warning("⚠️ Please enter readable text (not just symbols or links).")
+                st.stop()
+
             features = pipeline.transform([user_input], [clean_text], [selected_category])
             prediction = model.predict(features)[0]
             probs = model.predict_proba(features)[0]
@@ -347,6 +354,26 @@ if analyze_btn:
             stats = compute_text_stats(user_input)
             genuine_tokens, fake_tokens = explain_review_tokens(user_input, selected_category, pipeline, model)
             reasons = generate_stylometric_reasons(stats, selected_category, is_fake, conf)
+
+        with st.expander("🔍 Model Diagnostics (remove after debugging)", expanded=True):
+            st.write(
+                f"**Raw `prediction`:** `{prediction}`  |  "
+                f"**Ensemble `probs`:** `{np.round(probs, 4).tolist()}`"
+            )
+            st.write("**Per-model `predict_proba`:**")
+            for m_name, m_obj in model.models:
+                st.write(f"- `{m_name}`: `{np.round(m_obj.predict_proba(features)[0], 4).tolist()}`")
+
+            w_nnz = pipeline.word_vec.transform([clean_text]).nnz
+            c_nnz = pipeline.char_vec.transform([clean_text]).nnz
+            st.write(
+                f"**Matched features:** `{features.nnz}` total "
+                f"(word n-grams: `{w_nnz}`, char n-grams: `{c_nnz}`)"
+            )
+
+            raw_meta = pipeline.meta_extractor.transform([user_input])
+            scaled_meta = pipeline.scaler.transform(raw_meta)
+            st.write(f"**Scaled stylometrics:** `{np.round(scaled_meta[0], 2).tolist()}`")
 
         st.markdown("<br>", unsafe_allow_html=True)
 
@@ -476,7 +503,6 @@ if analyze_btn:
             fig_m.patch.set_facecolor('#0f172a')
             ax_m.set_facecolor('#0f172a')
 
-            # Real per-model Fake (CG) probabilities
             model_names = [name for name, _ in model.models]
             scores = [m.predict_proba(features)[0][1] * 100 for _, m in model.models]
 
