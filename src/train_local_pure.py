@@ -264,6 +264,38 @@ def predict_proba_dual(bundle, text, category, verified="U", rating="U", title="
     return score_ensemble(head, feats)
 
 
+def print_classification_report(tp, fp, fn, tn, title="Classification Report"):
+    total = tp + fp + fn + tn
+
+    # Class 0: Genuine
+    p0 = tn / (tn + fn) if (tn + fn) else 0.0
+    r0 = tn / (tn + fp) if (tn + fp) else 0.0
+    f0 = (2 * p0 * r0 / (p0 + r0)) if (p0 + r0) else 0.0
+    s0 = tn + fp
+
+    # Class 1: Fake
+    p1 = tp / (tp + fp) if (tp + fp) else 0.0
+    r1 = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = (2 * p1 * r1 / (p1 + r1)) if (p1 + r1) else 0.0
+    s1 = tp + fn
+
+    acc = (tp + tn) / total if total else 0.0
+    mp, mr, mf = (p0 + p1) / 2, (r0 + r1) / 2, (f0 + f1) / 2
+    wp = (p0 * s0 + p1 * s1) / total if total else 0.0
+    wr = (r0 * s0 + r1 * s1) / total if total else 0.0
+    wf = (f0 * s0 + f1 * s1) / total if total else 0.0
+
+    print(f"\n================ {title.upper()} ================")
+    print(f"{'':<18}{'precision':>10}{'recall':>10}{'f1-score':>10}{'support':>10}")
+    print("-" * 58)
+    print(f"{'Genuine (0)':<18}{p0:>10.4f}{r0:>10.4f}{f0:>10.4f}{s0:>10}")
+    print(f"{'Fake (1)':<18}{p1:>10.4f}{r1:>10.4f}{f1:>10.4f}{s1:>10}")
+    print()
+    print(f"{'accuracy':<18}{'':>10}{'':>10}{acc:>10.4f}{total:>10}")
+    print(f"{'macro avg':<18}{mp:>10.4f}{mr:>10.4f}{mf:>10.4f}{total:>10}")
+    print(f"{'weighted avg':<18}{wp:>10.4f}{wr:>10.4f}{wf:>10.4f}{total:>10}")
+
+
 def plot_training_curves(kaggle_hist, amazon_hist, out_path=CURVES_OUT):
     import matplotlib.pyplot as plt
 
@@ -417,6 +449,7 @@ def main():
     print(f"Kaggle  Accuracy : {correct['kaggle'] / total['kaggle'] * 100:.2f}% (n={total['kaggle']})")
     print(f"Amazon  Accuracy : {correct['amazon'] / total['amazon'] * 100:.2f}% (n={total['amazon']})")
     print(f"Confusion Matrix : TP={tp}, FP={fp}, FN={fn}, TN={tn}")
+    print_classification_report(tp, fp, fn, tn, title="Combined Classification Report")
 
     with open(MODEL_OUT, "wb") as f:
         pickle.dump(bundle, f)
